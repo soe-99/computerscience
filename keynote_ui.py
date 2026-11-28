@@ -170,21 +170,8 @@ html, body, .stApp {
 
 
 def render_header(kicker: str, title: str):
-    # 상단 페이지 이동 메뉴 (사이드바가 접혀도 항상 보임)
-    nav_cols = st.columns(5)
-    pages = [
-        ("streamlit_app.py", "01. 도입"),
-        ("pages/1_사전압축.py", "02. 사전 압축"),
-        ("pages/2_허프만부호화.py", "03. 허프만 부호화"),
-        ("pages/3_압축비비교.py", "04. 압축비 비교"),
-        ("pages/4_형성평가.py", "05. 형성평가"),
-    ]
-    for col, (path, label) in zip(nav_cols, pages):
-        with col:
-            st.page_link(path, label=label, use_container_width=True)
-
     st.markdown(
-        f'<div class="slide-head" style="margin-top:12px;"><div><div class="slide-kicker">{kicker}</div>'
+        f'<div class="slide-head"><div><div class="slide-kicker">{kicker}</div>'
         f'<h1 class="slide-title">{title}</h1></div></div>',
         unsafe_allow_html=True,
     )
