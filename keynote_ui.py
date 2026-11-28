@@ -5,19 +5,19 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 CHAR_STYLE = {
-    "O": ("#ECFDF5", "#047857", "#10B981"),
-    "A": ("#EFF6FF", "#1D4ED8", "#3B82F6"),
-    "D": ("#EEF2FF", "#4338CA", "#6366F1"),
-    "B": ("#FFF1F2", "#BE123C", "#F43F5E"),
+    "O": ("#D1FAE5", "#065F46", "#059669"),
+    "A": ("#DBEAFE", "#1E40AF", "#2563EB"),
+    "D": ("#E0E7FF", "#3730A3", "#4F46E5"),
+    "B": ("#FFE4E6", "#9F1239", "#E11D48"),
 }
 
 LAB_PALETTE = [
-    ("#ECFDF5", "#047857", "#10B981"),
-    ("#EFF6FF", "#1D4ED8", "#3B82F6"),
-    ("#EEF2FF", "#4338CA", "#6366F1"),
-    ("#FFF1F2", "#BE123C", "#F43F5E"),
-    ("#FEF3C7", "#B45309", "#F59E0B"),
-    ("#F3E8FF", "#7E22CE", "#A855F7"),
+    ("#A7F3D0", "#064E3B", "#059669"),
+    ("#BFDBFE", "#1E3A8A", "#2563EB"),
+    ("#C7D2FE", "#312E81", "#4F46E5"),
+    ("#FECDD3", "#881337", "#E11D48"),
+    ("#FDE68A", "#78350F", "#D97706"),
+    ("#E9D5FF", "#581C87", "#9333EA"),
 ]
 
 
@@ -180,7 +180,7 @@ def render_header(kicker: str, title: str):
 def render_bit_strip(text: str, code_map: dict, style_map: dict = CHAR_STYLE):
     chips = []
     for ch in text:
-        bg, fg, bd = style_map.get(ch, ("#F3F4F6", "#111827", "#9CA3AF"))
+        bg, fg, bd = style_map.get(ch, ("#E5E7EB", "#111827", "#6B7280"))
         chips.append(
             f'<div class="bit-chip" style="background:{bg}; color:{fg}; border:1.5px solid {bd};">'
             f'{ch}<span>{code_map[ch]}</span></div>'
@@ -215,18 +215,107 @@ def render_bar_chart(items: list[tuple[str, int, str, str]], height: int | None 
     components.html(html, height=calc_height)
 
 
+def _get_leaves(node):
+    if node["char"] is not None:
+        return [node]
+    return _get_leaves(node["left"]) + _get_leaves(node["right"])
+
+
+def _get_depth(node):
+    if node["char"] is not None:
+        return 0
+    return 1 + max(_get_depth(node["left"]), _get_depth(node["right"]))
+
+
+def render_huffman_svg(root, codes: dict, style_map: dict):
+    leaves = _get_leaves(root)
+    depth = max(1, _get_depth(root))
+    col_gap = 86
+    row_gap = 84
+    pad_x = 46
+    pad_y = 38
+
+    width = max(340, len(leaves) * col_gap + pad_x * 2)
+    height = depth * row_gap + pad_y * 2 + 24
+
+    positions = {}
+    leaf_x = {}
+    for idx, leaf in enumerate(leaves):
+        leaf_x[leaf["id"]] = pad_x + idx * col_gap + col_gap // 2
+
+    def place(node, d=0):
+        y = pad_y + d * row_gap
+        if node["char"] is not None:
+            x = leaf_x[node["id"]]
+        else:
+            x1 = place(node["left"], d + 1)
+            x2 = place(node["right"], d + 1)
+            x = (x1 + x2) / 2
+        positions[node["id"]] = (x, y)
+        return x
+
+    place(root, 0)
+
+    edges_svg = []
+    nodes_svg = []
+
+    def walk(node, is_root=False):
+        x, y = positions[node["id"]]
+        if node["char"] is not None:
+            ch = node["char"]
+            bg, fg, bd = style_map[ch]
+            bw, bh = 64, 42
+            nodes_svg.append(
+                f'<rect x="{x - bw/2:.1f}" y="{y - bh/2:.1f}" width="{bw}" height="{bh}" rx="10" '
+                f'fill="{bg}" stroke="{bd}" stroke-width="2"/>'
+                f'<text x="{x:.1f}" y="{y - 3:.1f}" text-anchor="middle" fill="{fg}" '
+                f'font-size="13" font-weight="800">{ch} ({node["weight"]})</text>'
+                f'<text x="{x:.1f}" y="{y + 14:.1f}" text-anchor="middle" fill="{fg}" '
+                f'font-size="11.5" font-weight="700">{codes[ch]}</text>'
+            )
+            return
+
+        for child, bit in [(node["left"], "0"), (node["right"], "1")]:
+            cx, cy = positions[child["id"]]
+            mx, my = (x + cx) / 2, (y + cy) / 2
+            edges_svg.append(
+                f'<line x1="{x:.1f}" y1="{y:.1f}" x2="{cx:.1f}" y2="{cy:.1f}" '
+                f'stroke="#64748B" stroke-width="2"/>'
+                f'<rect x="{mx - 10:.1f}" y="{my - 11:.1f}" width="20" height="18" rx="5" fill="#EFF6FF"/>'
+                f'<text x="{mx:.1f}" y="{my + 2:.1f}" text-anchor="middle" fill="#1D4ED8" '
+                f'font-size="12" font-weight="800">{bit}</text>'
+            )
+            walk(child, is_root=False)
+
+        r = 18
+        fill = "#111827" if is_root else "#E5E7EB"
+        stroke = "#111827" if is_root else "#6B7280"
+        text_fill = "#FFFFFF" if is_root else "#111827"
+        nodes_svg.append(
+            f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{r}" fill="{fill}" stroke="{stroke}" stroke-width="2"/>'
+            f'<text x="{x:.1f}" y="{y + 5:.1f}" text-anchor="middle" fill="{text_fill}" '
+            f'font-size="13" font-weight="800">{node["weight"]}</text>'
+        )
+
+    walk(root, is_root=True)
+
+    html = (
+        '<html><head><style>body{margin:0;padding:4px;background:transparent;'
+        'font-family:Pretendard,-apple-system,BlinkMacSystemFont,"Malgun Gothic",sans-serif;}'
+        '.card{background:#FFFFFF;border:1px solid #E5E7EB;border-radius:16px;padding:10px;overflow-x:auto;}</style></head>'
+        f'<body><div class="card"><svg width="{width}" height="{height}" viewBox="0 0 {width} {height}" '
+        f'xmlns="http://www.w3.org/2000/svg">{"".join(edges_svg)}{"".join(nodes_svg)}</svg></div></body></html>'
+    )
+    components.html(html, height=min(height + 24, 420), scrolling=True)
+
+
 def build_dynamic_huffman(word: str):
     freq = Counter(word)
     if len(freq) == 1:
         ch = next(iter(freq))
         codes = {ch: "0"}
-        bg, fg, bd = LAB_PALETTE[0]
-        dot = (
-            'digraph { graph [bgcolor="transparent"]; '
-            f'N0 [label="{ch} ({freq[ch]})\\n0", shape=box, style="rounded,filled", '
-            f'fillcolor="{bg}", color="{bd}", fontcolor="{fg}"]; }}'
-        )
-        return freq, codes, {ch: LAB_PALETTE[0]}, dot
+        root = {"id": "N0", "char": ch, "weight": freq[ch], "left": None, "right": None}
+        return freq, codes, {ch: LAB_PALETTE[0]}, root
 
     heap = []
     uid = 0
@@ -256,34 +345,4 @@ def build_dynamic_huffman(word: str):
     ordered_chars = sorted(codes.keys(), key=lambda c: (-freq[c], len(codes[c]), c))
     codes = {c: codes[c] for c in ordered_chars}
     style_map = {c: LAB_PALETTE[i % len(LAB_PALETTE)] for i, c in enumerate(ordered_chars)}
-
-    dot_lines = [
-        "digraph {",
-        'graph [bgcolor="transparent", ordering="out", pad="0.18", nodesep="0.48", ranksep="0.48"];',
-        'node [shape=circle, style="filled", fillcolor="#F3F4F6", color="#9CA3AF", fontcolor="#111827", penwidth=1.7, fontname="Pretendard, Malgun Gothic", fontsize=15];',
-        'edge [color="#94A3B8", fontcolor="#1E40AF", fontname="Pretendard, Malgun Gothic", fontsize=15, penwidth=1.7, arrowhead=none];',
-    ]
-
-    def emit(node, is_root=False):
-        if node["char"] is not None:
-            ch = node["char"]
-            bg, fg, bd = style_map[ch]
-            dot_lines.append(
-                f'{node["id"]} [label="{ch} ({node["weight"]})\\n{codes[ch]}", '
-                f'shape=box, style="rounded,filled", fillcolor="{bg}", color="{bd}", fontcolor="{fg}"];'
-            )
-            return
-        if is_root:
-            dot_lines.append(
-                f'{node["id"]} [label="{node["weight"]}", fillcolor="#111827", color="#111827", fontcolor="#FFFFFF"];'
-            )
-        else:
-            dot_lines.append(f'{node["id"]} [label="{node["weight"]}"];')
-        emit(node["left"])
-        emit(node["right"])
-        dot_lines.append(f'{node["id"]} -> {node["left"]["id"]} [label=" 0"];')
-        dot_lines.append(f'{node["id"]} -> {node["right"]["id"]} [label=" 1"];')
-
-    emit(root, is_root=True)
-    dot_lines.append("}")
-    return freq, codes, style_map, "\n".join(dot_lines)
+    return freq, codes, style_map, root
